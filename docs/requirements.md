@@ -1,554 +1,558 @@
-# GameVault Product Listing Application - Requirements Specification
+# GameVault Product Listing Application - System Requirements
 
 ## 1. Project Overview
 
 **Project Name:** GameVault Product Listing Application
-**Version:** 1.0
-**Last Updated:** 2026-02-11
+**Company:** GameVault (Game Hardware Company)
+**Purpose:** A full-stack product listing application that allows administrators to manage game hardware products and enables users to browse categories and products through a public-facing storefront.
 
-### 1.1 Purpose
-A product listing web application for GameVault, a game hardware producer company, to showcase their gaming consoles and accessories. The system consists of two main interfaces:
-- **User Site**: Public-facing product catalog for browsing products and categories
-- **Admin Site**: Management interface for defining and maintaining product information
+**Repository Structure:** Monorepo
+**Deployment:** Docker Compose (ready to deploy)
 
-### 1.2 Scope
-This application provides product information display and management capabilities without e-commerce functionality (no cart, checkout, or inventory management).
+---
 
 ## 2. Technology Stack
 
-### 2.1 Backend
-- **Framework:** .NET 10 (latest .NET Core)
-- **API Type:** RESTful Web API
-- **Database:** PostgreSQL 16
-- **ORM:** Entity Framework Core 10
-- **API Documentation:** Swagger/OpenAPI
+| Layer         | Technology                          |
+| ------------- | ----------------------------------- |
+| Backend       | Python 3.12+, Django 5.x, Django REST Framework |
+| Frontend      | React 18+, TypeScript, Vite         |
+| Database      | PostgreSQL 16                       |
+| AI Integration| Ollama (external, configured via environment variables) |
+| Containerization | Docker, Docker Compose           |
+| API Protocol  | REST (JSON)                         |
 
-### 2.2 Frontend
-- **Framework:** React 18+
-- **Language:** TypeScript
-- **Build Tool:** Vite
-- **State Management:** React Query (TanStack Query)
-- **Routing:** React Router v6
-- **UI Framework:** Tailwind CSS
-- **HTTP Client:** Axios
+---
 
-### 2.3 Infrastructure
-- **Repository Structure:** Monorepo
-- **Containerization:** Docker
-- **Orchestration:** Docker Compose
-- **AI Integration:** Ollama (configured via environment variables, not deployed in compose)
+## 3. Repository Structure
 
-### 2.4 Development Tools
-- **Version Control:** Git
-- **API Testing:** Swagger UI (built-in)
-- **Code Quality:** ESLint, Prettier (frontend), StyleCop (backend)
-
-## 3. Architecture
-
-### 3.1 Repository Structure
 ```
-ai-lab-product-listing/
-├── backend/
-│   ├── GameVault.API/
-│   ├── GameVault.Core/
-│   ├── GameVault.Infrastructure/
-│   └── Dockerfile
-├── frontend/
-│   ├── admin/
-│   │   ├── src/
-│   │   ├── Dockerfile
-│   │   └── package.json
-│   ├── user/
-│   │   ├── src/
-│   │   ├── Dockerfile
-│   │   └── package.json
-├── docs/
-│   └── mock-products.json
+gamevault-product-listing/
 ├── docker-compose.yml
 ├── .env.example
-└── README.md
+├── README.md
+├── docs/
+│   ├── requirements.md
+│   └── mock-products.json
+├── backend/
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── manage.py
+│   ├── config/                    # Django project settings
+│   │   ├── __init__.py
+│   │   ├── settings.py
+│   │   ├── urls.py
+│   │   └── wsgi.py
+│   └── products/                  # Products app
+│       ├── __init__.py
+│       ├── models.py
+│       ├── serializers.py
+│       ├── views.py
+│       ├── urls.py
+│       ├── admin.py
+│       └── management/
+│           └── commands/
+│               └── seed_data.py   # Seed from mock-products.json
+├── frontend/
+│   ├── Dockerfile
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── vite.config.ts
+│   ├── index.html
+│   └── src/
+│       ├── main.tsx
+│       ├── App.tsx
+│       ├── api/                   # API client layer
+│       ├── components/            # Shared components
+│       ├── pages/
+│       │   ├── admin/             # Admin site pages
+│       │   └── user/              # User site pages
+│       ├── types/                 # TypeScript type definitions
+│       └── styles/                # Global styles
+└── nginx/
+    ├── Dockerfile
+    └── nginx.conf                 # Reverse proxy configuration
 ```
 
-### 3.2 System Components
-
-#### Backend API
-- RESTful API endpoints for product and category management
-- Entity Framework Core for data access
-- PostgreSQL database for persistence
-- Ollama integration for AI-powered features (product descriptions, recommendations)
-
-#### Admin Frontend
-- Product CRUD operations
-- Category management
-- Product variant management
-- Image upload and management
-- Specifications editor
-
-#### User Frontend
-- Product listing with filtering and search
-- Category browsing
-- Product detail view
-- Responsive design for mobile and desktop
+---
 
 ## 4. Data Model
 
-### 4.1 Database Schema
+Derived from `/docs/mock-products.json`. The database schema uses relational normalization.
 
-#### Category Entity
+### 4.1 Category
+
+| Field       | Type         | Constraints               |
+| ----------- | ------------ | ------------------------- |
+| id          | AutoField    | Primary Key               |
+| name        | CharField    | max_length=100, unique     |
+| slug        | SlugField    | max_length=120, unique     |
+| created_at  | DateTimeField| auto_now_add              |
+| updated_at  | DateTimeField| auto_now                  |
+
+### 4.2 Product
+
+| Field             | Type           | Constraints                         |
+| ----------------- | -------------- | ----------------------------------- |
+| id                | AutoField      | Primary Key                         |
+| product_id        | CharField      | max_length=20, unique (e.g. "gc-001") |
+| name              | CharField      | max_length=200                      |
+| slug              | SlugField      | max_length=220, unique              |
+| category          | ForeignKey     | -> Category, on_delete=CASCADE      |
+| brand             | CharField      | max_length=100                      |
+| price             | DecimalField   | max_digits=10, decimal_places=2     |
+| currency          | CharField      | max_length=3, default="USD"         |
+| short_description | TextField      |                                     |
+| description       | TextField      |                                     |
+| subcategory       | CharField      | max_length=100, blank=True, null=True |
+| created_at        | DateTimeField  | auto_now_add                        |
+| updated_at        | DateTimeField  | auto_now                            |
+
+### 4.3 ProductSpec
+
+| Field   | Type        | Constraints                          |
+| ------- | ----------- | ------------------------------------ |
+| id      | AutoField   | Primary Key                          |
+| product | ForeignKey  | -> Product, on_delete=CASCADE, related_name="specs" |
+| key     | CharField   | max_length=100                       |
+| value   | CharField   | max_length=500                       |
+
+**Unique constraint:** (product, key)
+
+### 4.4 ProductTag
+
+| Field   | Type        | Constraints                          |
+| ------- | ----------- | ------------------------------------ |
+| id      | AutoField   | Primary Key                          |
+| name    | CharField   | max_length=50, unique                |
+| slug    | SlugField   | max_length=60, unique                |
+
+**Relationship:** ManyToMany with Product (through Django's auto-generated join table)
+
+### 4.5 ProductVariant
+
+| Field   | Type        | Constraints                          |
+| ------- | ----------- | ------------------------------------ |
+| id      | AutoField   | Primary Key                          |
+| product | ForeignKey  | -> Product, on_delete=CASCADE, related_name="variants" |
+| name    | CharField   | max_length=100                       |
+| color   | CharField   | max_length=7 (hex color code)        |
+
+### 4.6 ProductImage
+
+| Field   | Type        | Constraints                          |
+| ------- | ----------- | ------------------------------------ |
+| id      | AutoField   | Primary Key                          |
+| product | ForeignKey  | -> Product, on_delete=CASCADE, related_name="images" |
+| variant | ForeignKey  | -> ProductVariant, on_delete=SET_NULL, null=True, blank=True, related_name="images" |
+| url     | CharField   | max_length=500                       |
+| alt     | CharField   | max_length=300                       |
+
+### 4.7 Entity Relationship Diagram
+
 ```
-Categories
-- Id (Guid, PK)
-- Slug (string, unique, indexed)
-- Name (string, required)
-- Count (int, computed)
-- CreatedAt (DateTime)
-- UpdatedAt (DateTime)
+Category (1) ──────< (N) Product
+Product  (1) ──────< (N) ProductSpec
+Product  (N) >─────< (N) ProductTag
+Product  (1) ──────< (N) ProductVariant
+Product  (1) ──────< (N) ProductImage
+ProductVariant (1) ──< (N) ProductImage (optional FK)
 ```
 
-#### Product Entity
-```
-Products
-- Id (Guid, PK)
-- ProductId (string, unique, indexed) // e.g., "gc-001"
-- Name (string, required)
-- Slug (string, unique, indexed)
-- CategoryId (Guid, FK -> Categories)
-- SubCategory (string, nullable)
-- Brand (string, required)
-- Price (decimal, required)
-- Currency (string, default: "USD")
-- ShortDescription (string, required)
-- Description (string, required)
-- CreatedAt (DateTime)
-- UpdatedAt (DateTime)
-```
+---
 
-#### ProductTag Entity
-```
-ProductTags
-- Id (Guid, PK)
-- ProductId (Guid, FK -> Products)
-- Tag (string, indexed)
-```
-
-#### ProductSpec Entity
-```
-ProductSpecs
-- Id (Guid, PK)
-- ProductId (Guid, FK -> Products)
-- Key (string, required)
-- Value (string, required)
-```
-
-#### ProductVariant Entity
-```
-ProductVariants
-- Id (Guid, PK)
-- ProductId (Guid, FK -> Products)
-- Name (string, required)
-- Color (string, hex color code)
-- ImageUrl (string, required)
-- SortOrder (int)
-```
-
-#### ProductImage Entity
-```
-ProductImages
-- Id (Guid, PK)
-- ProductId (Guid, FK -> Products)
-- Url (string, required)
-- Alt (string, required)
-- Variant (string, nullable)
-- IsPrimary (bool, default: false)
-- SortOrder (int)
-```
-
-### 4.2 Relationships
-- Category → Products (One-to-Many)
-- Product → ProductTags (One-to-Many)
-- Product → ProductSpecs (One-to-Many)
-- Product → ProductVariants (One-to-Many)
-- Product → ProductImages (One-to-Many)
-
-## 5. API Specifications
+## 5. Backend API Specification
 
 ### 5.1 Base URL
-- Development: `http://localhost:5000/api`
-- Production: Configurable via environment
+
+```
+/api/v1/
+```
 
 ### 5.2 Endpoints
 
 #### Categories
-- `GET /api/categories` - List all categories with product counts
-- `GET /api/categories/{slug}` - Get category by slug
-- `POST /api/categories` - Create new category (Admin)
-- `PUT /api/categories/{id}` - Update category (Admin)
-- `DELETE /api/categories/{id}` - Delete category (Admin)
+
+| Method | Endpoint                  | Description               |
+| ------ | ------------------------- | ------------------------- |
+| GET    | /api/v1/categories/       | List all categories       |
+| POST   | /api/v1/categories/       | Create a category         |
+| GET    | /api/v1/categories/{slug}/| Retrieve a category       |
+| PUT    | /api/v1/categories/{slug}/| Update a category         |
+| DELETE | /api/v1/categories/{slug}/| Delete a category         |
 
 #### Products
-- `GET /api/products` - List products with filtering, pagination, and search
-  - Query params: `category`, `tag`, `search`, `page`, `pageSize`, `sortBy`
-- `GET /api/products/{slug}` - Get product details by slug
-- `GET /api/products/{id}` - Get product by ID (Admin)
-- `POST /api/products` - Create new product (Admin)
-- `PUT /api/products/{id}` - Update product (Admin)
-- `DELETE /api/products/{id}` - Delete product (Admin)
 
-#### Product Variants
-- `POST /api/products/{productId}/variants` - Add variant (Admin)
-- `PUT /api/products/{productId}/variants/{id}` - Update variant (Admin)
-- `DELETE /api/products/{productId}/variants/{id}` - Delete variant (Admin)
+| Method | Endpoint                          | Description                          |
+| ------ | --------------------------------- | ------------------------------------ |
+| GET    | /api/v1/products/                 | List all products (supports filters) |
+| POST   | /api/v1/products/                 | Create a product                     |
+| GET    | /api/v1/products/{slug}/          | Retrieve product with full details   |
+| PUT    | /api/v1/products/{slug}/          | Update a product                     |
+| PATCH  | /api/v1/products/{slug}/          | Partial update a product             |
+| DELETE | /api/v1/products/{slug}/          | Delete a product                     |
 
-#### Product Images
-- `POST /api/products/{productId}/images` - Upload image (Admin)
-- `PUT /api/products/{productId}/images/{id}` - Update image metadata (Admin)
-- `DELETE /api/products/{productId}/images/{id}` - Delete image (Admin)
+#### Product Nested Resources
 
-#### Meta
-- `GET /api/meta` - Get metadata (total products, categories summary)
+| Method | Endpoint                                    | Description               |
+| ------ | ------------------------------------------- | ------------------------- |
+| GET    | /api/v1/products/{slug}/variants/           | List variants for product |
+| POST   | /api/v1/products/{slug}/variants/           | Add variant to product    |
+| PUT    | /api/v1/products/{slug}/variants/{id}/      | Update a variant          |
+| DELETE | /api/v1/products/{slug}/variants/{id}/      | Delete a variant          |
+| GET    | /api/v1/products/{slug}/images/             | List images for product   |
+| POST   | /api/v1/products/{slug}/images/             | Add image to product      |
+| PUT    | /api/v1/products/{slug}/images/{id}/        | Update an image           |
+| DELETE | /api/v1/products/{slug}/images/{id}/        | Delete an image           |
+| GET    | /api/v1/products/{slug}/specs/              | List specs for product    |
+| POST   | /api/v1/products/{slug}/specs/              | Add spec to product       |
+| PUT    | /api/v1/products/{slug}/specs/{id}/         | Update a spec             |
+| DELETE | /api/v1/products/{slug}/specs/{id}/         | Delete a spec             |
 
-#### Ollama Integration
-- `POST /api/ai/generate-description` - Generate product description
-- `POST /api/ai/enhance-specs` - Enhance product specifications
-- `GET /api/ai/recommendations/{productId}` - Get product recommendations
+#### Tags
+
+| Method | Endpoint              | Description         |
+| ------ | --------------------- | ------------------- |
+| GET    | /api/v1/tags/         | List all tags       |
+| POST   | /api/v1/tags/         | Create a tag        |
+| DELETE | /api/v1/tags/{slug}/  | Delete a tag        |
+
+#### Product Listing Filters (query parameters on GET /api/v1/products/)
+
+| Parameter  | Type   | Description                          |
+| ---------- | ------ | ------------------------------------ |
+| category   | string | Filter by category slug              |
+| brand      | string | Filter by brand name                 |
+| tag        | string | Filter by tag slug                   |
+| min_price  | number | Minimum price                        |
+| max_price  | number | Maximum price                        |
+| search     | string | Full-text search on name, description|
+| ordering   | string | Sort field (e.g. `price`, `-price`, `name`) |
+| page       | int    | Page number (pagination)             |
+| page_size  | int    | Items per page (default: 12, max: 100) |
 
 ### 5.3 Response Format
+
+All responses follow a consistent JSON structure:
+
+**List Response:**
 ```json
 {
-  "success": true,
-  "data": { /* response data */ },
-  "message": "Operation successful",
-  "errors": []
+  "count": 10,
+  "next": "/api/v1/products/?page=2",
+  "previous": null,
+  "results": [...]
 }
 ```
 
-### 5.4 Error Handling
+**Detail Response:**
 ```json
 {
-  "success": false,
-  "data": null,
-  "message": "Validation failed",
-  "errors": [
-    {
-      "field": "Name",
-      "message": "Product name is required"
-    }
+  "id": 1,
+  "product_id": "gc-001",
+  "name": "NeoStation 6 Pro",
+  "slug": "neostation-6-pro",
+  "category": {
+    "id": 1,
+    "name": "Game Consoles",
+    "slug": "game-consoles"
+  },
+  "brand": "NeoStation",
+  "price": "549.99",
+  "currency": "USD",
+  "short_description": "...",
+  "description": "...",
+  "subcategory": null,
+  "tags": ["console", "next-gen", "4k", "VR-ready"],
+  "specs": [
+    { "id": 1, "key": "processor", "value": "Custom 12-core Zen 5" }
+  ],
+  "variants": [
+    { "id": 1, "name": "Midnight Black", "color": "#1a1a2e" }
+  ],
+  "images": [
+    { "id": 1, "url": "/images/neostation-6-pro_midnight-black.png", "alt": "...", "variant": 1 }
   ]
 }
 ```
 
-## 6. Frontend Requirements
+### 5.4 Authentication & Authorization
 
-### 6.1 User Site Features
-
-#### Home Page
-- Hero section with featured products
-- Category grid/list
-- Latest products section
-- Responsive design
-
-#### Category Page
-- Product grid view
-- Filter by tags
-- Search functionality
-- Sort options (price, name, newest)
-- Pagination
-
-#### Product Detail Page
-- Product images gallery with variant selector
-- Product information (name, brand, price, description)
-- Specifications table
-- Variant selector (color options)
-- Related products section
-- Breadcrumb navigation
-
-#### Navigation
-- Header with logo and category menu
-- Search bar
-- Mobile-responsive hamburger menu
-
-### 6.2 Admin Site Features
-
-#### Dashboard
-- Total products count
-- Products by category breakdown
-- Recent products list
-- Quick actions (Add Product, Add Category)
-
-#### Products Management
-- Products list table with search and filters
-- Add new product form with:
-  - Basic information (name, slug, brand, category, price)
-  - Descriptions (short and full)
-  - Specifications (dynamic key-value pairs)
-  - Tags (multi-select or comma-separated)
-  - Variants (color picker, image upload)
-  - Images (multiple upload with alt text)
-- Edit product (same form as add)
-- Delete product with confirmation
-- Duplicate product feature
-
-#### Category Management
-- Categories list
-- Add/Edit category form
-- Delete category (with validation if products exist)
-
-#### AI Assistant Features
-- Generate product description button (uses Ollama)
-- Enhance specifications button (uses Ollama)
-- Suggested tags based on product info
-
-### 6.3 UI/UX Requirements
-- Modern, clean design inspired by gaming hardware aesthetics
-- Dark/light theme support
-- Loading states for all async operations
-- Toast notifications for success/error messages
-- Form validation with clear error messages
-- Confirmation dialogs for destructive actions
-- Optimistic UI updates where appropriate
-- Accessibility compliance (WCAG 2.1 AA)
-
-## 7. Docker Configuration
-
-### 7.1 Services
-
-#### docker-compose.yml Structure
-```yaml
-services:
-  postgres:
-    - PostgreSQL 16
-    - Persistent volume for data
-    - Health checks
-
-  backend:
-    - .NET 10 API
-    - Depends on postgres
-    - Environment variables for DB connection
-    - Exposed port: 5000
-
-  admin-frontend:
-    - React admin app
-    - Nginx for serving
-    - Exposed port: 3000
-
-  user-frontend:
-    - React user app
-    - Nginx for serving
-    - Exposed port: 3001
-```
-
-### 7.2 Environment Variables
-
-#### Backend (.env)
-```
-DATABASE_HOST=postgres
-DATABASE_PORT=5432
-DATABASE_NAME=gamevault
-DATABASE_USER=gamevault_user
-DATABASE_PASSWORD=secure_password
-ASPNETCORE_ENVIRONMENT=Development
-OLLAMA_BASE_URL=http://host.docker.internal:11434
-OLLAMA_MODEL=llama2
-CORS_ORIGINS=http://localhost:3000,http://localhost:3001
-```
-
-#### Frontend (.env)
-```
-VITE_API_BASE_URL=http://localhost:5000/api
-VITE_APP_NAME=GameVault
-```
-
-### 7.3 Volume Mounts
-- PostgreSQL data persistence
-- Backend logs (optional)
-- Uploaded images storage (shared volume or S3-compatible storage)
-
-## 8. Ollama Integration
-
-### 8.1 Integration Approach
-- Ollama runs externally (not in docker-compose)
-- Backend communicates via HTTP API
-- Configurable base URL and model via environment variables
-
-### 8.2 Use Cases
-1. **Product Description Generation**
-   - Input: Product name, brand, key specs
-   - Output: Marketing-friendly product description
-
-2. **Specifications Enhancement**
-   - Input: Raw specifications
-   - Output: User-friendly formatted specifications
-
-3. **Product Recommendations**
-   - Input: Current product details
-   - Output: List of related product IDs with relevance scores
-
-### 8.3 Fallback Behavior
-- If Ollama is unavailable, AI features are disabled gracefully
-- Manual entry remains functional
-- Clear messaging to admin users about AI feature status
-
-## 9. Non-Functional Requirements
-
-### 9.1 Performance
-- API response time: < 500ms for 95th percentile
-- Page load time: < 3 seconds (First Contentful Paint)
-- Support for 100+ products without pagination issues
-- Image optimization for web delivery
-
-### 9.2 Scalability
-- Database indexing on slug, category, and tag fields
-- API pagination for large datasets
-- Image CDN support (future enhancement)
-
-### 9.3 Security
-- Input validation on all API endpoints
-- SQL injection prevention via parameterized queries (EF Core)
-- XSS prevention via React's built-in escaping
-- CORS configuration for frontend origins
-- Environment-based configuration (no hardcoded secrets)
-
-### 9.4 Reliability
-- Database connection retry logic
-- Graceful error handling with user-friendly messages
-- API health check endpoint
-- Docker health checks for all services
-
-### 9.5 Maintainability
-- Clean architecture in backend (separation of concerns)
-- Component-based frontend architecture
-- Comprehensive code comments
-- README with setup instructions
-- API documentation via Swagger
-
-## 10. Testing Requirements
-
-### 10.1 Backend Testing
-- Unit tests for business logic (Core layer)
-- Integration tests for API endpoints
-- Repository pattern for testability
-- Test coverage target: > 70%
-
-### 10.2 Frontend Testing
-- Component tests with React Testing Library
-- E2E tests for critical user flows (optional)
-- Manual testing checklist for releases
-
-## 11. Deployment
-
-### 11.1 Local Development
-```bash
-# Clone repository
-git clone <repo-url>
-
-# Copy environment files
-cp .env.example .env
-
-# Start all services
-docker-compose up --build
-
-# Access applications
-# User Site: http://localhost:3001
-# Admin Site: http://localhost:3000
-# API: http://localhost:5000
-# Swagger: http://localhost:5000/swagger
-```
-
-### 11.2 Database Initialization
-- Seed data from `/docs/mock-products.json`
-- Migration script for initial schema
-- Run migrations on container startup
-
-### 11.3 Production Considerations
-- Environment-specific docker-compose files
-- Reverse proxy (nginx) for SSL termination
-- Database backups strategy
-- Monitoring and logging (future enhancement)
-
-## 12. Future Enhancements (Out of Scope for v1.0)
-
-- User authentication and role-based access control
-- Product reviews and ratings
-- Wishlist functionality
-- Product comparison feature
-- Advanced search with Elasticsearch
-- Multi-language support
-- Analytics dashboard
-- Email notifications
-- Product availability notifications
-- SEO optimizations (meta tags, structured data)
-
-## 13. Acceptance Criteria
-
-### 13.1 User Site
-- [ ] Users can browse all products by category
-- [ ] Users can view detailed product information including specs
-- [ ] Users can see product variants with images
-- [ ] Users can search products by name
-- [ ] Users can filter products by tags
-- [ ] Site is responsive on mobile, tablet, and desktop
-- [ ] All images load properly with appropriate alt text
-
-### 13.2 Admin Site
-- [ ] Admin can create new products with all fields
-- [ ] Admin can edit existing products
-- [ ] Admin can delete products
-- [ ] Admin can manage categories
-- [ ] Admin can upload and manage product images
-- [ ] Admin can add/edit product variants
-- [ ] Admin can add/edit product specifications
-- [ ] Form validation works correctly
-- [ ] Success/error messages display appropriately
-- [ ] AI features generate descriptions when Ollama is available
-
-### 13.3 Technical
-- [ ] All services start successfully with docker-compose
-- [ ] Database migrations run automatically
-- [ ] Seed data loads from mock-products.json
-- [ ] API endpoints return correct data
-- [ ] CORS is configured correctly for frontends
-- [ ] Swagger documentation is accessible
-- [ ] Environment variables are properly configured
-- [ ] Docker health checks pass for all services
-
-## 14. Glossary
-
-- **Product**: A gaming hardware item (console or accessory)
-- **Category**: Top-level grouping (Game Consoles, Accessories)
-- **Subcategory**: Secondary grouping within accessories (controllers, audio, etc.)
-- **Variant**: Color or style variation of a product
-- **Specs**: Technical specifications (processor, RAM, etc.)
-- **Slug**: URL-friendly identifier (e.g., "neostation-6-pro")
-- **Tag**: Searchable/filterable label (e.g., "wireless", "4k")
-
-## 15. Constraints and Assumptions
-
-### 15.1 Constraints
-- No authentication/authorization system in v1.0
-- No e-commerce functionality (cart, checkout, payments)
-- No inventory management
-- Ollama must be installed separately by users
-- Images stored in file system (not S3 or CDN in v1.0)
-
-### 15.2 Assumptions
-- Users have Docker and Docker Compose installed
-- Ollama is available on host machine for AI features
-- Single currency (USD) for all products
-- English language only
-- Modern browser support (Chrome, Firefox, Safari, Edge - last 2 versions)
-- Maximum 1000 products expected in database
-
-## 16. Success Metrics
-
-- Successfully deploy all services with single docker-compose command
-- Load all 10 mock products into database
-- Admin can perform full CRUD operations on products
-- Users can browse and view all products
-- Page load times under 3 seconds
-- Zero critical bugs in acceptance testing
+**None.** The application does not implement any authentication or authorization. All endpoints are publicly accessible. This is intentional to focus on core functionality demonstration.
 
 ---
 
-**Document Status:** Draft
-**Approval Status:** Pending Review
-**Next Review Date:** TBD
+## 6. Ollama AI Integration
+
+### 6.1 Overview
+
+The application integrates with an external Ollama instance for AI-powered product description generation. Ollama is **not** deployed as part of the docker-compose stack. It is accessed via configurable environment variables.
+
+### 6.2 Configuration (Environment Variables)
+
+| Variable            | Description                        | Default                   |
+| ------------------- | ---------------------------------- | ------------------------- |
+| OLLAMA_BASE_URL     | Ollama API base URL                | http://localhost:11434    |
+| OLLAMA_MODEL        | Model name to use                  | llama3.2                  |
+| OLLAMA_ENABLED      | Enable/disable AI features         | false                     |
+| OLLAMA_TIMEOUT      | Request timeout in seconds         | 30                        |
+
+### 6.3 AI Features
+
+#### Generate Product Description
+
+- **Trigger:** Admin clicks "Generate Description" button when creating/editing a product
+- **Input:** Product name, brand, category, specs, tags
+- **Output:** AI-generated `short_description` and `description`
+- **API Endpoint:** `POST /api/v1/ai/generate-description/`
+- **Behavior when disabled:** Button is hidden or disabled; endpoint returns 503 Service Unavailable
+
+#### Generate Product Tags
+
+- **Trigger:** Admin clicks "Suggest Tags" button when creating/editing a product
+- **Input:** Product name, brand, category, description
+- **Output:** List of suggested tags
+- **API Endpoint:** `POST /api/v1/ai/suggest-tags/`
+- **Behavior when disabled:** Button is hidden or disabled; endpoint returns 503 Service Unavailable
+
+---
+
+## 7. Frontend Specification
+
+The frontend is a single React application with two distinct site sections accessible via routing.
+
+### 7.1 Routing Structure
+
+```
+/                           -> User Site: Home / Category listing
+/category/{slug}            -> User Site: Product listing by category
+/product/{slug}             -> User Site: Product detail page
+/admin                      -> Admin Site: Dashboard
+/admin/products             -> Admin Site: Product list
+/admin/products/new         -> Admin Site: Create product
+/admin/products/{slug}/edit -> Admin Site: Edit product
+/admin/categories           -> Admin Site: Category list
+/admin/categories/new       -> Admin Site: Create category
+/admin/categories/{slug}/edit -> Admin Site: Edit category
+```
+
+### 7.2 User Site
+
+#### 7.2.1 Home Page (`/`)
+
+- Application header with GameVault branding
+- List of all categories displayed as cards/tiles
+- Each category card shows: name and product count
+- Clicking a category navigates to the category product listing
+
+#### 7.2.2 Category Product Listing (`/category/{slug}`)
+
+- Breadcrumb navigation (Home > Category Name)
+- Category name as page title
+- Grid of product cards
+- Each product card displays:
+  - Product primary image
+  - Product name
+  - Brand
+  - Price
+  - Short description
+- Filtering sidebar:
+  - Brand filter (checkboxes)
+  - Price range (min/max inputs)
+  - Tag filter (checkboxes)
+- Sort dropdown (Price low-high, Price high-low, Name A-Z)
+- Pagination controls
+
+#### 7.2.3 Product Detail Page (`/product/{slug}`)
+
+- Breadcrumb navigation (Home > Category > Product Name)
+- Image gallery with variant-based image switching
+- Product name, brand, price
+- Short description (highlighted)
+- Full description
+- Specs displayed as a key-value table
+- Tags displayed as chips/badges
+- Variant selector (color swatches that update the displayed image)
+
+### 7.3 Admin Site
+
+#### 7.3.1 Admin Dashboard (`/admin`)
+
+- Summary statistics:
+  - Total products count
+  - Total categories count
+  - Products per category (bar chart or simple list)
+- Quick action links to create product / create category
+
+#### 7.3.2 Product List (`/admin/products`)
+
+- Table view of all products
+- Columns: Image (thumbnail), Name, Category, Brand, Price, Actions
+- Actions per row: Edit, Delete (with confirmation dialog)
+- Search bar (filters by name)
+- "Add New Product" button
+
+#### 7.3.3 Product Create/Edit Form (`/admin/products/new`, `/admin/products/{slug}/edit`)
+
+- Form fields:
+  - Product ID (text input, e.g. "gc-005")
+  - Name (text input)
+  - Slug (auto-generated from name, editable)
+  - Category (dropdown select)
+  - Subcategory (text input, optional)
+  - Brand (text input)
+  - Price (number input)
+  - Currency (dropdown, default USD)
+  - Short Description (textarea)
+  - Description (textarea)
+  - Tags (multi-select / tag input)
+- **AI Actions** (visible only when Ollama is enabled):
+  - "Generate Description" button -> fills short_description and description
+  - "Suggest Tags" button -> populates tag suggestions
+- **Specs Section:**
+  - Dynamic key-value pair form (add/remove rows)
+  - Each row: Key (text input) + Value (text input) + Remove button
+  - "Add Spec" button
+- **Variants Section:**
+  - Dynamic list of variant entries
+  - Each entry: Name (text input) + Color (color picker) + Remove button
+  - "Add Variant" button
+- **Images Section:**
+  - Dynamic list of image entries
+  - Each entry: URL (text input) + Alt text (text input) + Variant (dropdown, optional) + Remove button
+  - "Add Image" button
+- Form actions: Save, Cancel
+
+#### 7.3.4 Category List (`/admin/categories`)
+
+- Table view of all categories
+- Columns: Name, Slug, Product Count, Actions
+- Actions per row: Edit, Delete (with confirmation; prevent if products exist)
+- "Add New Category" button
+
+#### 7.3.5 Category Create/Edit Form (`/admin/categories/new`, `/admin/categories/{slug}/edit`)
+
+- Form fields:
+  - Name (text input)
+  - Slug (auto-generated from name, editable)
+- Form actions: Save, Cancel
+
+---
+
+## 8. Docker Compose Architecture
+
+### 8.1 Services
+
+```yaml
+services:
+  db:         # PostgreSQL 16
+  backend:    # Django application (Gunicorn)
+  frontend:   # React build served by Nginx (or Node dev server)
+  nginx:      # Reverse proxy
+```
+
+### 8.2 Service Details
+
+#### db (PostgreSQL)
+
+- Image: `postgres:16-alpine`
+- Volume: persistent data volume for `/var/lib/postgresql/data`
+- Environment variables for credentials from `.env`
+
+#### backend (Django)
+
+- Custom Dockerfile (Python 3.12 slim)
+- Runs with Gunicorn on port 8000
+- Depends on: `db`
+- Runs migrations and seed data on startup
+- Environment variables: database connection, Ollama config, Django settings
+
+#### frontend (React)
+
+- Custom Dockerfile (multi-stage: Node 20 build + Nginx serve)
+- Build-time environment variable for API base URL
+- Served as static files via Nginx
+
+#### nginx (Reverse Proxy)
+
+- Routes `/api/` -> backend:8000
+- Routes `/` -> frontend static files
+- Routes `/images/` -> serves product images (static volume)
+- Exposed port: 80
+
+### 8.3 Environment Variables (.env)
+
+```env
+# PostgreSQL
+POSTGRES_DB=gamevault
+POSTGRES_USER=gamevault
+POSTGRES_PASSWORD=gamevault_dev_password
+POSTGRES_HOST=db
+POSTGRES_PORT=5432
+
+# Django
+DJANGO_SECRET_KEY=change-me-in-production
+DJANGO_DEBUG=true
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+
+# Ollama (external - not deployed in docker-compose)
+OLLAMA_BASE_URL=http://host.docker.internal:11434
+OLLAMA_MODEL=llama3.2
+OLLAMA_ENABLED=false
+OLLAMA_TIMEOUT=30
+
+# Frontend
+VITE_API_BASE_URL=/api/v1
+```
+
+### 8.4 Volumes
+
+- `postgres_data`: Persistent PostgreSQL data
+- `static_files`: Django collected static files
+- `product_images`: Shared volume for product images
+
+### 8.5 Networks
+
+- `gamevault_network`: Internal bridge network connecting all services
+
+---
+
+## 9. Seed Data
+
+A Django management command `seed_data` will:
+
+1. Read `/docs/mock-products.json`
+2. Create categories from the `meta.categories` array
+3. Create products with all related data (specs, tags, variants, images)
+4. Be idempotent (safe to run multiple times; uses `get_or_create`)
+5. Be triggered automatically on container startup (after migrations)
+
+---
+
+## 10. Non-Functional Requirements
+
+### 10.1 Development Experience
+
+- Hot reload for both backend (Django runserver) and frontend (Vite HMR) in development mode
+- Docker Compose override file (`docker-compose.override.yml`) for development with volume mounts
+- CORS configured for local development
+
+### 10.2 Code Quality
+
+- Backend: Django best practices, DRF serializer validation
+- Frontend: TypeScript strict mode, ESLint configuration
+- API error responses with meaningful messages
+
+### 10.3 Performance
+
+- Pagination on all list endpoints (default page size: 12)
+- Database indexes on slug fields and foreign keys
+- Optimized queries using `select_related` and `prefetch_related`
+
+### 10.4 Constraints
+
+- No authentication/authorization implementation
+- No payment processing
+- No user accounts or sessions
+- Ollama is external; application must gracefully handle its unavailability
+- Product images are referenced by URL path (not uploaded through the app)
